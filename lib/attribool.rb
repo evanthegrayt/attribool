@@ -32,6 +32,9 @@ require_relative "attribool/validators/attribute_list_validator"
 #   person.name?
 #   # true, because @name is truthy.
 module Attribool
+  UNSET = Object.new.freeze
+  private_constant :UNSET
+
   ##
   # Creates methods that return a boolean for attributes that may or may not be
   # booleans themselves. Multiple readers can be created at once
@@ -64,8 +67,17 @@ module Attribool
   # @param [Symbol, String] *attributes
   #
   # @kwarg [Boolean] strict
-  def bool_writer(*attributes, strict: false)
-    AttributeList.build(*attributes).each do |attribute|
+  #
+  # @kwarg [Object] default Initial value, subject to the same rules as assignments.
+  def bool_writer(*attributes, strict: false, default: UNSET)
+    list = AttributeList.build(*attributes)
+    unless default.equal?(UNSET)
+      ValidatorService.call(:strict_boolean, default, strict)
+      initial = Value.new(default).to_boolean
+      list.each { |attribute| attribool_defaults[attribute.ivar] = initial }
+    end
+
+    list.each do |attribute|
       define_method(attribute.writer) do |value|
         ValidatorService.call(:strict_boolean, value, strict)
 
@@ -79,8 +91,34 @@ module Attribool
   # when the attribute should only ever be +true+ or +false+.
   #
   # @param [Symbol, String] *attributes
-  def bool_accessor(*attributes)
+  #
+  # @kwarg [Object] default Initial value, coerced to a boolean.
+  def bool_accessor(*attributes, default: UNSET)
     bool_reader(*attributes)
-    bool_writer(*attributes)
+    bool_writer(*attributes, default: default)
+  end
+
+  private
+
+  # Install one initializer per class that declares defaults. Set the instance
+  # variables before the user's initializer so it can read or override them.
+  def attribool_defaults
+    @attribool_defaults ||= {}.tap do |defaults|
+      initializer = Module.new do
+        define_method(:initialize) do |*args, **kwargs, &block|
+          defaults.each do |ivar, value|
+            instance_variable_set(ivar, value) unless instance_variable_defined?(ivar)
+          end
+
+          # Older Rubies pass an empty keyword hash as a positional argument.
+          if kwargs.empty?
+            super(*args, &block)
+          else
+            super(*args, **kwargs, &block)
+          end
+        end
+      end
+      prepend initializer
+    end
   end
 end

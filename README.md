@@ -188,6 +188,34 @@ person.living
 # true, because "blah" was coerced into a boolean because strings are truthy.
 ```
 
+#### Setting a default value
+Use `default:` with `bool_accessor` or `bool_writer` to give each new instance
+an initial value. The default is available inside `initialize`, and an explicit
+assignment takes precedence.
+
+```ruby
+require "attribool"
+
+class Person
+  extend Attribool
+
+  bool_accessor :living, default: true
+  attr_reader :retired
+  bool_writer :retired, strict: true, default: false
+end
+
+person = Person.new
+person.living? # => true
+person.retired # => false
+person.living = false
+person.living? # => false
+```
+
+Defaults follow the writer's coercion rules. With `strict: true`, a non-boolean
+default raises `ArgumentError` when the writer is defined. Without `default:`,
+the instance variable stays unset until assigned. If a subclass overrides
+`initialize`, call `super` to inherit the parent's defaults.
+
 ## Reporting Bugs and Requesting Features
 If you have an idea or find a bug, please [create an
 issue](https://github.com/evanthegrayt/attribool/issues/new). Just make sure
